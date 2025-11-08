@@ -1,0 +1,8 @@
+## Interface: 30300
+## Title: JunkOhDestruct
+## Notes: Automatically destroys junk loot according to configurable quality thresholds.
+## Author: JunkOh
+## Version: 0.1.0
+## SavedVariables: JunkOhDestructDB
+
+JunkOhDestruct.lua
