@@ -10,6 +10,17 @@ local QUALITY_ORDER = {
     ITEM_QUALITY_EPIC,
 }
 
+local QUALITY_COLOR_TO_ID = {}
+do
+    if ITEM_QUALITY_COLORS then
+        for quality, colorInfo in pairs(ITEM_QUALITY_COLORS) do
+            if colorInfo and colorInfo.hex then
+                QUALITY_COLOR_TO_ID[string.upper(colorInfo.hex)] = quality
+            end
+        end
+    end
+end
+
 local DEFAULTS = {
     qualityEnabled = {
         [ITEM_QUALITY_POOR] = true,
@@ -69,6 +80,19 @@ local function PrintMessage(message)
     end
 end
 
+local function GetQualityFromItemLink(itemLink)
+    if not itemLink then
+        return nil
+    end
+
+    local hex = itemLink:match("^|c(%x%x%x%x%x%x%x%x)")
+    if not hex then
+        return nil
+    end
+
+    return QUALITY_COLOR_TO_ID[string.upper(hex)]
+end
+
 local function GetQualityColorizedText(quality, text)
     local colorInfo = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     if colorInfo and colorInfo.hex then
@@ -98,9 +122,14 @@ function JunkOhDestruct:IsWhitelisted(itemID)
     return itemID and self.db.whitelist[itemID]
 end
 
-function JunkOhDestruct:ShouldDelete(itemID, quality, vendorValue)
-    if not itemID or not quality or vendorValue == nil then
+function JunkOhDestruct:ShouldDelete(itemID, itemLink, vendorValue)
+    if not itemID or not itemLink or vendorValue == nil then
         return false, "missing"
+    end
+
+    local quality = GetQualityFromItemLink(itemLink)
+    if not quality then
+        return false, "qualityUnknown"
     end
 
     if self:IsWhitelisted(itemID) then
@@ -211,17 +240,16 @@ function JunkOhDestruct:ProcessBag(bag)
 
     self.itemsNeedingInfo = self.itemsNeedingInfo or {}
     for slot = 1, numSlots do
-        local texture, itemCount, locked, quality, readable, lootable, itemLink = GetContainerItemInfo(bag, slot)
+        local _, _, locked, _, _, _, itemLink = GetContainerItemInfo(bag, slot)
         if itemLink and not locked then
             local itemID = ExtractItemID(itemLink)
             if itemID then
-                local _, _, itemQuality, _, _, _, _, _, _, _, vendorValue = GetItemInfo(itemLink)
+                local _, _, _, _, _, _, _, _, _, _, vendorValue = GetItemInfo(itemLink)
                 if vendorValue == nil then
                     self.itemsNeedingInfo[itemID] = true
                     self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
                 else
-                    quality = quality or itemQuality
-                    local shouldDelete, reason = self:ShouldDelete(itemID, quality, vendorValue)
+                    local shouldDelete = self:ShouldDelete(itemID, itemLink, vendorValue)
                     if shouldDelete then
                         if self:DeleteBagItem(bag, slot) then
                             PrintMessage(string.format("Destroyed %s (value %d)", itemLink, vendorValue))
